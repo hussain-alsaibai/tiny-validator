@@ -3,7 +3,7 @@
 
 > **Like Pydantic, but in one file. Zero dependencies.**
 
-[![version 0.7.3](https://img.shields.io/badge/version-0.7.3-blue)](https://github.com/hussain-alsaibai/tiny-validator)
+[![version 0.7.4](https://img.shields.io/badge/version-0.7.4-blue)](https://github.com/hussain-alsaibai/tiny-validator)
 [![CI](https://github.com/hussain-alsaibai/tiny-validator/actions/workflows/ci.yml/badge.svg)](https://github.com/hussain-alsaibai/tiny-validator/actions/workflows/ci.yml)
 [![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -214,9 +214,26 @@ def search_handler(body, query):
 | `Email` / `Url` / `Uuid` | (all extend String) |
 | `Date` / `DateTime` | (ISO-8601 strings) |
 | `Decimal` | `min_value`, `max_value`, `max_digits`, `decimal_places` |
-| `Any` | `allow_none=True` by default |
+| `Any` | `nullable=True` by default |
 
-All fields accept `required=True/False` and `default=...`.
+All fields accept `required=True/False`, `default=...`, and `nullable=True/False`.
+
+`required` and `nullable` are independent: `required=False` means the key may be
+**absent**; `nullable=True` means the key may be **present with value `null`**.
+A field with `default=None` is nullable automatically, because a `None` default
+*means* "absent is null".
+
+```python
+schema = Schema({
+    "nickname": fields.String(required=False, nullable=True),  # absent OR null
+    "tags":     fields.List(fields.String(), required=False, default=None),
+})
+assert schema({}) == {"tags": None}   # neither key is an error
+```
+
+Nullability round-trips through JSON Schema: the exporter emits
+`"nullable": true`, and the importer honours both that and the standard
+`{"type": ["string", "null"]}` union.
 
 ## 🛡️ Error Shape
 

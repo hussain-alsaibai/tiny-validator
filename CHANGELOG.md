@@ -2,6 +2,46 @@
 
 All notable changes to tiny-validator are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.7.4] - 2026-11-24
+
+### Added — `nullable=True`, the missing half of "optional"
+
+The library could say a key may be **absent** (`required=False`) but had no way
+to say it may be **present and `null`**. `Field.allow_none` was a read-only
+class property that only `Any` overrode, and nothing public could set it:
+
+```python
+fields.String(allow_none=True)
+# TypeError: Field.__init__() got an unexpected keyword argument 'allow_none'
+```
+
+That left `fields.String(required=False, default=None)` as the only spelling a
+user could reach for — and it produced a schema that **rejected every
+document**, because the `None` default is validated as a value before the field
+is allowed to be absent:
+
+```python
+Schema({"tags": fields.List(fields.String(), required=False, default=None)})
+# validate({}) -> [{'path': 'tags', 'message': 'value is null'}]
+```
+
+`Field` now takes `nullable: bool = False`, independent of `required`.
+`required=False` means the key may be missing; `nullable=True` means it may be
+`null`. A `None` default implies nullable, so the idiomatic optional-null field
+works.
+
+### Fixed — `from_json_schema` threw nullability away
+
+`from_json_schema` accepted `{"type": ["string", "null"]}` by **stripping
+`"null"`** and building a non-nullable `String`, so a schema imported from a
+real OpenAPI/MCP contract rejected the nulls that contract permits.
+`"nullable": true` was not in the accepted keyword set and raised. Both forms
+are now honoured, and `to_json_schema` emits `"nullable": true` so the export
+no longer advertises a narrower contract than the validator enforces.
+
+`test_v074_nullable.py` adds 14 cases; 11 are red against 0.7.3.
+Full suite: 234 passed, 4 skipped.
+
 ## [0.7.3] - 2026-11-20
 
 ### Fixed (docs) — the install line named a package that does not exist

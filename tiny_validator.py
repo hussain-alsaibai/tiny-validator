@@ -29,7 +29,7 @@ from decimal import InvalidOperation
 from typing import Any, Callable, Iterable, Mapping
 
 
-__version__ = "0.7.3"
+__version__ = "0.7.4"
 
 
 # ---------- Errors ----------
@@ -74,10 +74,21 @@ class Field:
         required: bool = True,
         default: Any = ...,
         description: str = "",
+        nullable: bool = False,
     ) -> None:
         self.required = required
         self.default = default
         self.description = description
+        # Nullability is a per-field fact, independent of `required`. Before
+        # 0.7.4 the only way to express it was the read-only class property
+        # `allow_none`, which nothing but `Any` overrode -- so
+        # `fields.String(required=False, default=None)` was the only spelling a
+        # user could reach for, and it produced a schema that rejected `{}`.
+        self._allow_none = nullable
+        # A `None` default *means* "absent is null". Rejecting it would make
+        # the idiomatic optional-null field impossible to declare.
+        if default is None:
+            self._allow_none = True
         self._validators: list[tuple[Callable[[Any], bool | None], str]] = []
         # Structural constraints recorded at construction time (v0.6.0).
         # The JSON Schema exporter reads these instead of parsing validator
@@ -152,7 +163,7 @@ class Field:
 
     @property
     def allow_none(self) -> bool:
-        return False
+        return self._allow_none
 
     def _validate_type(self, value: Any, path: str) -> list[dict[str, Any]]:
         return []
@@ -165,7 +176,16 @@ _MISSING = object()
 
 
 class Any(Field):
-    allow_none = True
+    """Accepts any value, including ``None``.
+
+    Nullability is baked into the constructor default rather than left as a
+    class attribute, so the per-field ``nullable`` keyword keeps working and
+    `fields.Any(nullable=False)` can express "any non-null value" for the
+    first time.
+    """
+
+    def __init__(self, *, nullable: bool = True, **kwargs: Any) -> None:
+        super().__init__(nullable=nullable, **kwargs)
 
     def _validate_type(self, value: Any, path: str) -> list[dict[str, Any]]:
         return []
@@ -888,16 +908,23 @@ def _json_schema_type_to_field(name: str, sub_schema: Any) -> Field:
         "default",
         "description",
         "additionalProperties",
+        "nullable",
     }
     unsupported = set(sub_schema) - allowed
     if unsupported:
         raise ValueError(f"property {name!r}: unsupported keywords: {sorted(unsupported)}")
 
     json_type = sub_schema.get("type", "string")
+    nullable = bool(sub_schema.get("nullable", False))
     if isinstance(json_type, list):
         non_null = [t for t in json_type if t != "null"]
         if not non_null:
             raise ValueError(f"property {name!r}: type list contains only null")
+        # A JSON Schema union with "null" IS the nullability declaration. The
+        # old code dropped "null" here and built a non-nullable field, so a
+        # schema imported from a real contract rejected the nulls it allowed.
+        if len(non_null) != len(json_type):
+            nullable = True
         json_type = non_null[0]
 
     field: Field
@@ -930,6 +957,10 @@ def _json_schema_type_to_field(name: str, sub_schema: Any) -> Field:
         field.description = sub_schema["description"]
     if "default" in sub_schema:
         field.default = sub_schema["default"]
+    if nullable:
+        field._allow_none = True
+    if field.default is None:
+        field._allow_none = True
     return field
 
 
@@ -1100,6 +1131,10 @@ def _field_to_json_schema(field, *, key: str) -> dict:
             sub.update(_schema_to_json_schema(field._schema))
     else:
         sub["type"] = "string"
+    # Nullability is a field fact, not a type. Emit it so the export does not
+    # claim a narrower contract than the validator actually enforces.
+    if field.allow_none:
+        sub["nullable"] = True
     return sub
 
 
