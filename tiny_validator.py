@@ -29,7 +29,7 @@ from decimal import InvalidOperation
 from typing import Any, Callable, Iterable, Mapping
 
 
-__version__ = "0.7.4"
+__version__ = "0.7.5"
 
 
 # ---------- Errors ----------
@@ -949,6 +949,22 @@ def _json_schema_type_to_field(name: str, sub_schema: Any) -> Field:
         enum_values = sub_schema["enum"]
         if not isinstance(enum_values, list):
             raise ValueError(f"property {name!r}: 'enum' must be a list")
+        # v0.7.5: record the constraint alongside the validator. The
+        # exporter reads `field.constraints`, not the validator messages, so
+        # an import that only added the validator validated `enum` correctly
+        # and then exported a schema with no `enum` at all -- the round-trip
+        # silently widened the contract. The import half was fixed in
+        # 0.7.3 for `nullable`; this is the same defect for `enum`.
+        #
+        # Do NOT also set `field.required = True` here. `from_json_schema`
+        # assigns `required` from the document's `required` list immediately
+        # after this function returns, and that call site runs later, so a
+        # flag set here is overwritten by the correct (often False) value.
+        # The first draft of this patch did exactly that, and the test that
+        # asserts an enum field is optional failed for a reason that had
+        # nothing to do with enum. Membership and presence are separate
+        # rules: a field may be optional *and* limited to a set of values.
+        field.set_constraint("enum", list(enum_values))
         field.add_validator(
             lambda value, choices=enum_values: value in choices,
             f"value must be one of {enum_values}",

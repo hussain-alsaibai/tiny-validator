@@ -41,6 +41,49 @@ no longer advertises a narrower contract than the validator enforces.
 
 `test_v074_nullable.py` adds 14 cases; 11 are red against 0.7.3.
 Full suite: 234 passed, 4 skipped.
+## [0.7.5] - 2026-11-26
+
+### Fixed — an imported `enum` validated but did not survive the export
+
+`from_json_schema` has always enforced `enum`. `{"enum": ["admin","user"]}`
+rejected `"superadmin"`, so nothing looked broken. But the import added only
+a *validator*, never a *constraint*, and `to_json_schema` builds its output
+from `field.constraints` — not from validator messages. The round-trip was
+therefore lossy in exactly the direction that matters for interop:
+
+```python
+doc  = {"type": "object",
+        "properties": {"role": {"type": "string", "enum": ["admin", "user"]}}}
+
+schema = tv.from_json_schema(doc)     # correctly rejects "root"
+tv.to_json_schema(schema)
+# {'type': 'object', 'properties': {'role': {'type': 'string'}}}
+```
+
+The library kept enforcing a rule it had stopped declaring. Anything that
+consumes the export — an OpenAPI document, an MCP tool definition, a client
+generated from either — accepted every string. Only the declaration is what
+other systems read, and it had been dropped.
+
+This is the same shape as 0.7.3's `nullable` fix, one constraint over: a
+value enforced by a validator but never recorded for the exporter. `enum`
+is now recorded with `set_constraint("enum", ...)` at import, for every
+field type that carries it (string, integer, number, and anything else the
+document can attach it to).
+
+Presence is deliberately **not** touched. An `enum` says which values are
+allowed, not whether the key must be present; `required` still comes only
+from the document's `required` list. The first draft of this patch set
+`field.required = True` alongside the constraint and was wrong: it
+overwrote the document's own answer, and the rule is that a field may be
+optional *and* limited to a set of values.
+
+Round-trip is now exact for an enum-bearing document, including nested
+`minLength`/`minimum` alongside `enum` and `additionalProperties: false`
+(strict).
+
+Tests: `test_v075_enum_roundtrip.py` — 12 tests, 6 of which fail on 0.7.3.
+Full suite 232 passed, 4 skipped.
 
 ## [0.7.3] - 2026-11-20
 

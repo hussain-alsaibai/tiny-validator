@@ -2,7 +2,7 @@
 
 > Zero-dependency schema validator for Python. Typed fields, JSON Schema import/export, OpenAPI 3.1 and MCP tool-schema output. Built for humans and AI agents.
 
-- Version: 0.7.4
+- Version: 0.7.5
 - License: MIT
 - Repository: https://github.com/hussain-alsaibai/tiny-validator
 - Language: Python (3.8+)
@@ -138,6 +138,13 @@ assert rt.validate({"slug": "Not A Slug"})[0] is False         # conversion kept
 If you write your own exporter, copy that test shape. Asserting on the exported
 dict alone passes while the importer throws the constraint away.
 
+0.7.5 is that failure, caught live: `enum` was enforced on import and dropped
+from the export, so the published contract silently widened while every test
+that only *validated* stayed green. The export is the artifact other systems
+read — treat "the exported document still says what the Schema enforces" as a
+separate assertion from "the Schema rejects a bad value". Two tests, two
+claims.
+
 ## Compatibility
 
 - Python 3.8 – 3.13 confirmed (CI matrix on ubuntu-24.04).
@@ -157,6 +164,9 @@ dict alone passes while the importer throws the constraint away.
 
 ## Changelog
 
+- 0.7.5 — `from_json_schema` records `enum` as a constraint, so an imported enum survives re-export
+- 0.7.4 — `nullable=True`, independent of `required`; import/export of `type: [..., "null"]`
+- 0.7.3 — the install line named a package that does not exist
 - 0.7.2 — `Slug`/`Regex`/`HexColor` export `pattern`; `IP` exports `format`; `from_json_schema` imports `ipv4`/`ipv6`
 - 0.7.1 — `required` matches `validate()` for fields with defaults
 - 0.7.0 — `to_openapi_schema`, `http_error_response`, async validation (`AsyncValidator`, `AsyncField`)

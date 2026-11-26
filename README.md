@@ -3,7 +3,7 @@
 
 > **Like Pydantic, but in one file. Zero dependencies.**
 
-[![version 0.7.4](https://img.shields.io/badge/version-0.7.4-blue)](https://github.com/hussain-alsaibai/tiny-validator)
+[![version 0.7.5](https://img.shields.io/badge/version-0.7.5-blue)](https://github.com/hussain-alsaibai/tiny-validator)
 [![CI](https://github.com/hussain-alsaibai/tiny-validator/actions/workflows/ci.yml/badge.svg)](https://github.com/hussain-alsaibai/tiny-validator/actions/workflows/ci.yml)
 [![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -148,6 +148,18 @@ try:
     imported({"slug": "Not A Slug", "ip": "::1", "color": "red"})
 except tv.ValidationError as exc:
     print([e["path"] for e in exc.errors])   # ['slug', 'ip', 'color']
+```
+
+That works for `enum` as of 0.7.5. Before it, `from_json_schema` enforced an
+imported enum but never recorded it, so re-exporting produced a schema with no
+`enum` and every consumer downstream accepted any value — while the Schema in
+memory still rejected it. If you rely on an import → export → publish path,
+assert on the exported document, not only on a validation call:
+
+```python
+doc = {"type": "object",
+       "properties": {"role": {"type": "string", "enum": ["admin", "user"]}}}
+assert tv.to_json_schema(tv.from_json_schema(doc))["properties"]["role"]["enum"] == ["admin", "user"]
 ```
 
 Custom lambda validators (`add_validator(...)`) cannot be expressed in JSON
