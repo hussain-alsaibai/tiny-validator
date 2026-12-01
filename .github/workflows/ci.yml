@@ -23,21 +23,14 @@ jobs:
       - name: Install test dependencies
         run: pip install pytest
       - name: Run tests
-        # Every test file must be named here. A file that is collected by
-        # nobody runs by nobody: test_v070_export_roundtrip.py was written
-        # for v0.7.2 and this line was not updated, so the 14 round-trip
-        # tests that justify the release never ran in CI. `--ignore` is not
-        # used on purpose - a new file that is not listed here should be a
-        # deliberate omission, not an accident.
-        run: >
-          python -m pytest
-          test_tiny_validator.py
-          test_v040_export.py
-          test_v050_mcp.py
-          test_v060_export.py
-          test_v070_export_roundtrip.py
-          test_llms_drift.py
-          test_rules.py
-          test_version_consistency.py
-          -v
+        # Collect by pattern, not by filename. The old step listed every
+        # file, and the 2026-12-01 report-snippet test was written, run, made
+        # to fail on purpose, and then not added to this list -- a passing
+        # local run and a CI step that never saw it. That is the exact defect
+        # the old comment described ("collected by nobody runs by nobody"),
+        # reproduced by the comment's own solution.
+        #
+        # A file whose name starts with `test_` now runs without another
+        # edit. To exclude one, use `--ignore=test_x.py` and say why here.
+        run: python -m pytest -v
 

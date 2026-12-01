@@ -2,6 +2,31 @@
 
 All notable changes to tiny-validator are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added — a field note, and a test that keeps its snippets executable
+
+`reports/2026-12-01-model-scan-verdict-contract.md` describes the JSON shape a
+model-artifact scanner should return (`CLEAN` / `SUSPICIOUS` / `MALICIOUS`,
+findings with severity and a digest of the bytes judged), expressed as
+`Schema(...)` calls in this library. It is a contract note, not a feature: the
+category has four small scanners and no written answer shape, and an agent
+reads the JSON, not the README table.
+
+`test_report_snippets.py` extracts every `python` block under `reports/` that
+imports `tiny_validator` and executes it. The first draft of the new note
+called `fields.List(Findings_or_dict(), ...)` — a name that does not exist —
+and the test found it in the same minute. Breaking the file on purpose
+afterwards still produced a failure, so the guard is narrow, not merely green.
+
+### Fixed — CI collected tests by filename, so a new file ran nowhere
+
+The `Run tests` step listed eight files. A test written after that list was
+made was never collected, which is the defect the step's own comment warned
+about ("collected by nobody runs by nobody") — reproduced by its fix. The step
+now runs `pytest -v` and collects by pattern; 248 test outcomes collected
+locally, versus the 8 named files before.
+
 ## [0.7.4] - 2026-11-24
 
 ### Added — `nullable=True`, the missing half of "optional"
