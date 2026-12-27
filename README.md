@@ -31,7 +31,9 @@
 
 ```bash
 # From GitHub (recommended -- not yet on PyPI)
-pip install git+https://github.com/hussain-alsaibai/tiny-validator.git
+pip install https://github.com/hussain-alsaibai/tiny-validator/releases/download/v0.7.5/tiny_validator-0.7.5-py3-none-any.whl
+# or, from source (needs git + a build step):
+# pip install git+https://github.com/hussain-alsaibai/tiny-validator.git
 ```
 
 Or just copy `tiny_validator.py` into your project — it is a single file with
