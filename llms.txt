@@ -21,7 +21,7 @@ Declarative validation with two interchangeable front-ends:
 1. **Dict schemas** — `validate(value, schema)` against a plain nested dict.
 2. **Typed `Schema` objects** — `Schema({"email": fields.Email()})`, implemented
    by real field classes (`String`, `Integer`, `Email`, `Url`, `Uuid`, `Date`,
-   `DateTime`, `Decimal_`, `List`, `Dict_`, `Json`, `IP`, `Slug`, `Regex`,
+   `DateTime`, `Decimal`, `List`, `Dict`, `Json`, `IP`, `Slug`, `Regex`,
    `HexColor`, `Any`, `Boolean`, `Float`).
 
 Either form can be **exported** to JSON Schema 2020-12, embedded in an OpenAPI
@@ -46,17 +46,23 @@ guaranteed to reject exactly what the validator rejects.
 
 ### Validation
 
-- `validate(value, schema, *, strict=False) -> (ok: bool, errors: list)`
-- `Schema(definition, *, strict=False)` — object with `.validate(data)` and `.to_json_schema()`
+- `Schema(definition, *, strict=False)` — object with `.validate(data)` and `.to_json_schema()`. **`.validate()` returns a list of error dicts** (`[{"path": ..., "message": ...}]`); an empty list means it passed. It does not return a `(ok, errors)` tuple.
+- `json_schema(schema_dict)` — convert a JSON Schema dict into a `Schema` object
 - `PartialSchema(...)` — validate a subset, ignore unknown keys
-- `json_schema(schema_dict)` — convert a dict schema into a `Schema` object
+- `validate(body=None, query=None, headers=None)` — the **request decorator** (`@validate(body=schema)`). It is not a two-argument validator, and calling `validate(value, schema)` does not validate anything.
 - `ValidationError` / `InvalidOperation`
 
 ### Typed fields (`fields` namespace, or import directly)
 
-`fields.String`, `Integer`, `Float`, `Boolean`, `Any`, `List`, `Dict_`,
-`Email`, `Url`, `Uuid`, `Date`, `DateTime`, `Decimal_`, `Json`, `IP`, `Slug`,
+`fields.String`, `Integer`, `Float`, `Boolean`, `Any`, `List`, `Dict`,
+`Email`, `Url`, `Uuid`, `Date`, `DateTime`, `Decimal`, `Json`, `IP`, `Slug`,
 `Regex`, `HexColor`
+
+The `fields` namespace exposes the field classes **without** the trailing
+underscore: `fields.Decimal`, `fields.Dict`. The underscored spellings
+`Decimal_` and `Dict_` are the *class* names and exist only at the top level
+(`from tiny_validator import Decimal_, Dict_`). Writing `fields.Decimal_()`
+raises `AttributeError: '_FieldsNS' object has no attribute 'Decimal_'`.
 
 `IP(version=4)` / `IP(version=6)` import and export as `format: ipv4` / `ipv6`.
 An unversioned `IP()` exports **no** `format`: no standard tag covers both
@@ -76,19 +82,40 @@ families, and a tag nothing validates reads as a guarantee.
 
 ## Schema syntax (dict form)
 
+The dict form is **JSON Schema**, not a bespoke keyword set. Build it with
+`json_schema(...)` and validate with `.validate(...)`, which returns a list of
+error dicts (empty means valid):
+
 ```python
+import tiny_validator as tv
+
 schema = {
-    "name": {"required": True, "type": "string", "minlen": 1, "maxlen": 100},
-    "email": {"required": True, "type": "string", "regex": r"^[^@]+@[^@]+$"},
-    "age": {"type": "int", "min": 0, "max": 150},
-    "role": {"type": "string", "choices": ["admin", "user", "guest"]},
-    "address": {"type": "dict", "fields": {
-        "city": {"required": True, "type": "string"},
-        "zip": {"type": "string", "regex": r"^\d{5}$"},
-    }},
+    "type": "object",
+    "properties": {
+        "name":  {"type": "string", "minLength": 1, "maxLength": 100},
+        "email": {"type": "string", "pattern": r"^[^@]+@[^@]+$"},
+        "age":   {"type": "integer", "minimum": 0, "maximum": 150},
+        "role":  {"type": "string", "enum": ["admin", "user", "guest"]},
+        "address": {
+            "type": "object",
+            "properties": {
+                "city": {"type": "string"},
+                "zip":  {"type": "string", "pattern": r"^\d{5}$"},
+            },
+            "required": ["city"],
+        },
+    },
+    "required": ["name", "email"],
 }
-ok, errors = tv.validate({"name": "Alice", "email": "a@b.c", "age": 30}, schema)
+
+validator = tv.json_schema(schema)
+errors = validator.validate({"name": "Alice", "email": "a@b.c", "age": 30})
+assert errors == []          # [] means it passed
 ```
+
+Note the keyword spellings: `minLength` / `maxLength`, `minimum` / `maximum`,
+`pattern`, `enum` — **not** `minlen` / `min` / `regex` / `choices`. Unknown
+keywords raise `ValueError` rather than being ignored.
 
 ## Schema syntax (typed form, exportable)
 
@@ -98,9 +125,9 @@ from tiny_validator import Schema, fields, to_openapi_schema
 order = Schema({
     "id":      fields.Uuid(),
     "email":   fields.Email(),
-    "amount":  fields.Decimal_(),
+    "amount":  fields.Decimal(),
     "tags":    fields.List(fields.String(), default=[]),   # optional: has a default
-    "ship_to": fields.Dict_({"zip": fields.Regex(r"^\d{5}$")}),
+    "ship_to": fields.Dict({"zip": fields.Regex(r"^\d{5}$")}),
 })
 
 order.validate({"id": "...", "email": "a@b.c", "amount": "10.00"})
@@ -130,11 +157,18 @@ The export path and the validator implement the same rules, and the test suite
 enforces it by **export → import → reject** (not export-only):
 
 ```python
+from tiny_validator import Schema, fields, from_json_schema, to_json_schema
+
 original = Schema({"slug": fields.Slug()})
-assert original.validate({"slug": "Not A Slug"})[0] is False   # genuinely invalid
+assert original.validate({"slug": "Not A Slug"}) != []        # genuinely invalid
 rt = from_json_schema(to_json_schema(original))
-assert rt.validate({"slug": "Not A Slug"})[0] is False         # conversion kept it
+assert rt.validate({"slug": "Not A Slug"}) != []              # conversion kept it
 ```
+
+Note the assertion shape: `.validate()` returns a **list of error dicts**, so
+"invalid" means a non-empty list. `validate(...)[0] is False` tests the first
+error dict for identity with `False`, which is never true — the assertion
+passed for the wrong reason.
 
 If you write your own exporter, copy that test shape. Asserting on the exported
 dict alone passes while the importer throws the constraint away.
